@@ -4,6 +4,9 @@
     "type": "git",
     "url": "https://github.com/cdklabs/cdk-atmosphere-client.git"
   },
+  "bin": {
+    "atmo": "bin/atmo"
+  },
   "scripts": {
     "build": "projen build",
     "bump": "projen bump",
@@ -33,6 +36,7 @@
     "organization": true
   },
   "devDependencies": {
+    "@smithy/core": "^3.44.0",
     "@stylistic/eslint-plugin": "^2",
     "@types/jest": "^29",
     "@types/node": "^18",

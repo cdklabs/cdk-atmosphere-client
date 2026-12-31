@@ -277,13 +277,13 @@ describe('admin endpoint', () => {
 
   test('acquire session', async () => {
     const client = new AtmosphereClient(endpoint);
-    fetchMock.mockResponse(JSON.stringify(fakeCreds));
+    fetchMock.mockResponse(JSON.stringify({ credentials: fakeCreds }));
 
     // WHEN
     const response = await client.admin().dangerouslyAcquireSession({ pool: 'po/ol', account: 'acc:ount', region: 'reg@ion' });
 
     // THEN
-    expect(response).toEqual(fakeCreds);
+    expect(response).toEqual({ credentials: fakeCreds });
     expect(aws4fetch.AwsClient.prototype.fetch).toHaveBeenCalledWith(`${endpoint}/admin/dangerously-acquire-session/po%2Fol/acc%3Aount/reg%40ion`, expect.objectContaining({
       method: 'POST',
     }));
@@ -291,13 +291,13 @@ describe('admin endpoint', () => {
 
   test('acquire session escapes arguments', async () => {
     const client = new AtmosphereClient(endpoint);
-    fetchMock.mockResponse(JSON.stringify(fakeCreds));
+    fetchMock.mockResponse(JSON.stringify({ credentials: fakeCreds }));
 
     // WHEN
     const response = await client.admin().dangerouslyAcquireSession({ pool: 'pool', account: 'account', region: 'region' });
 
     // THEN
-    expect(response).toEqual(fakeCreds);
+    expect(response).toEqual({ credentials: fakeCreds });
     expect(aws4fetch.AwsClient.prototype.fetch).toHaveBeenCalledWith(`${endpoint}/admin/dangerously-acquire-session/pool/account/region`, expect.objectContaining({
       method: 'POST',
     }));

@@ -391,7 +391,7 @@
             "--peer",
             "--no-deprecated",
             "--dep=dev",
-            "--filter=@types/jest,eslint-import-resolver-typescript,eslint-plugin-import,jest,jest-fetch-mock,ts-jest,ts-node,typescript"
+            "--filter=@smithy/core,@types/jest,eslint-import-resolver-typescript,eslint-plugin-import,jest,jest-fetch-mock,ts-jest,ts-node,typescript"
           ]
         },
         {
@@ -401,6 +401,7 @@
           "execArgs": [
             "yarn",
             "upgrade",
+            "@smithy/core",
             "@stylistic/eslint-plugin",
             "@types/jest",
             "@types/node",

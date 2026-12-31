@@ -25,7 +25,7 @@ const project = new CdklabsTypeScriptProject({
     },
   },
   deps: ['aws4fetch', '@aws-sdk/credential-providers'],
-  devDeps: ['jest-fetch-mock'],
+  devDeps: ['jest-fetch-mock', '@smithy/core'],
 
   tsconfig: {
     compilerOptions: {
