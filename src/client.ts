@@ -12,7 +12,6 @@ export class ServiceError extends Error {
 
 /**
  * Credentials for a specific environment.
- *
  */
 export interface Credentials {
   /**
@@ -29,7 +28,12 @@ export interface Credentials {
    * SessionToken
    */
   readonly sessionToken: string;
+}
 
+/**
+ * Credentials with an expiration timestamp
+ */
+export interface AnnotatedCredentials extends Credentials {
   /**
    * ISO 8601 formatted expiration date.
    */
@@ -92,6 +96,11 @@ export interface Allocation {
    * Constraints used to fullfil this allocation, if any.
    */
   readonly constraints?: Constraint[];
+
+  /**
+   * ISO 8601 formatted expiration date.
+   */
+  readonly credentialsExpiration?: string;
 }
 
 export interface AcquireOptions {
@@ -136,22 +145,39 @@ export interface AtmosphereClientOptions {
    */
   readonly logStream?: IWritable;
   /**
-   * AWS credentials to use for requests
+   * AWS credentials to sign requests with: either static credentials, or a
+   * credential provider like the ones from `@aws-sdk/credential-providers`.
+   *
+   * A provider is called before every request, so it should cache credentials
+   * itself (the AWS SDK providers do).
    *
    * @default - Use standard AWS credential provider chain
    */
-  readonly credentials?: Credentials;
+  readonly credentials?: Credentials | CredentialProvider;
 }
+
+/**
+ * A function returning AWS credentials, compatible with AWS SDK v3 credential providers.
+ */
+export type CredentialProvider = () => Promise<{
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+  readonly sessionToken?: string;
+}>;
 
 /**
  * Client for the Atmosphere service. Requires AWS credentials to be available
  * via standard mechanisms.
  */
 export class AtmosphereClient {
-
   private _aws: AwsClient | undefined;
+  private readonly credentialProvider: CredentialProvider;
 
-  public constructor(private readonly endpoint: string, private readonly options: AtmosphereClientOptions = {}) {
+  public constructor(public readonly endpoint: string, private readonly options: AtmosphereClientOptions = {}) {
+    const creds = options.credentials;
+    this.credentialProvider = typeof creds === 'function'
+      ? creds
+      : creds ? async () => creds : fromNodeProviderChain();
 
     // aws4fetch relies on `crypto` being available globally.
     // looks like in node < 20, even though it is included in the runtime,
@@ -240,18 +266,31 @@ export class AtmosphereClient {
         const environments = await this.request('GET', '/admin/environments');
         return environments;
       },
-      dangerouslyAcquireSession: async (env: AtmosphereEnvironment): Promise<Credentials> => {
+      dangerouslyAcquireSession: async (env: AtmosphereEnvironment): Promise<AdminAcquireResponse> => {
         this.log(`AdminDangerouslyAcquireSession | Requesting environment from pool '${env.pool}': ${env.account}/${env.region}`);
-        const credentials: Credentials = await this.request('POST', `/admin/dangerously-acquire-session/${encodeURIComponent(env.pool)}/${encodeURIComponent(env.account)}/${encodeURIComponent(env.region)}`, undefined);
+        const response: Credentials | AdminAcquireResponse = await this.request('POST', `/admin/dangerously-acquire-session/${encodeURIComponent(env.pool)}/${encodeURIComponent(env.account)}/${encodeURIComponent(env.region)}`, undefined);
         this.log(`AdminDangerouslyAcquireSession | Successfully acquired environment from pool '${env.pool}': ${env.account}/${env.region}`);
-        return credentials;
+
+        if (!isCredentials(response)) {
+          return response;
+        }
+
+        // Turn Credentials into AdminAcquireResponse. Not sure if this ever triggers in practice,
+        // but the API was typed as returning `Credentials` previously, but didn't seem to in practice.
+        return {
+          credentials: {
+            accessKeyId: response.accessKeyId,
+            secretAccessKey: response.secretAccessKey,
+            sessionToken: response.sessionToken,
+          },
+        };
       },
     };
   }
 
   private async aws(): Promise<AwsClient> {
     if (!this._aws) {
-      const creds = this.options.credentials ?? await fromNodeProviderChain()();
+      const creds = await this.credentialProvider();
       this._aws = new AwsClient({
         accessKeyId: creds.accessKeyId,
         secretAccessKey: creds.secretAccessKey,
@@ -314,11 +353,23 @@ export interface AdminClient {
    * This should *preferably* be used for read-only tasks, and if used for write
    * operations care should be taken not to interfere with running tests.
    */
-  dangerouslyAcquireSession(environment: AtmosphereEnvironment): Promise<Credentials>;
+  dangerouslyAcquireSession(environment: AtmosphereEnvironment): Promise<AdminAcquireResponse>;
 }
 
 export interface AtmosphereEnvironment {
   readonly pool: string;
   readonly account: string;
   readonly region: string;
+}
+
+function isCredentials(x: Credentials | AdminAcquireResponse): x is Credentials {
+  return (x as Credentials).accessKeyId !== undefined;
+}
+
+/**
+ * This thing is SO close to being a Credentials response, but it isn't :/.
+ */
+interface AdminAcquireResponse {
+  credentials: Credentials;
+  credentialsExpiration?: string;
 }
